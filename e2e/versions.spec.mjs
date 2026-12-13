@@ -17,11 +17,12 @@ const types = {
 function release(dir) {
   const worker = readFileSync(join(dir, "sw.js"), "utf8");
   const files = JSON.parse(/^const FILES = (.*);/m.exec(worker)[1]);
+  const digests = JSON.parse(/^const DIGESTS = (.*);/m.exec(worker)[1]);
   const version = /^const VERSION = "(.*)";/m.exec(worker)[1];
   const html = readFileSync(join(dir, "index.html"), "utf8");
   const title = /<title>(.*?)<\/title>/.exec(html)[1];
   const script = /<script [^>]*src="\.\/(.*?)"/.exec(html)[1];
-  return { dir, files, worker, html, title, script, cache: "korean-learner-shell-" + version };
+  return { dir, files, digests, worker, html, title, script, cache: "korean-learner-shell-" + version };
 }
 
 function buildB(a, dir) {
@@ -50,7 +51,7 @@ function buildB(a, dir) {
     'const VERSION = "' + hash.digest("hex") + '";',
     "const DIGESTS = " + JSON.stringify(digests) + ";", body,
   ].join("\n"));
-  return { ...release(dir), digests };
+  return release(dir);
 }
 
 const test = base.extend({
@@ -64,11 +65,16 @@ const test = base.extend({
       const b = buildB(a, join(root, "B"));
       const port = 4190 + info.parallelIndex;
       const home = "http://127.0.0.1:" + port + scope;
-      const site = { a, b, home, current: a, fault: null, faultsServed: 0 };
+      const site = { a, b, home, current: a, fault: null, faultsServed: 0, redirectIndex: false };
       server.on("request", (req, res) => {
         const { pathname } = new URL(req.url, home);
         res.setHeader("Cache-Control", "no-store");
         if (pathname === "/observer") return res.writeHead(200, { "Content-Type": "text/html" }).end("<title>Observer</title>");
+        // 只跳转清单里的显式地址，根地址仍直接返回同一份首页。
+        if (site.redirectIndex && pathname === scope + "index.html") {
+          site.faultsServed++;
+          return res.writeHead(302, { Location: scope }).end();
+        }
         const path = pathname.slice(scope.length) || "index.html";
         let source = site.current;
         if (!pathname.startsWith(scope) || (path !== "sw.js" && !source.files.includes(path))) {
@@ -180,6 +186,11 @@ async function reopenB(context, site) {
   const names = await page.evaluate(() => caches.keys());
   expect(names).not.toContain(site.a.cache);
   expect(names).toContain(site.b.cache);
+  await expectCompleteCache(page, site, site.b);
+  return page;
+}
+
+async function expectCompleteCache(page, site, version) {
   const entries = await page.evaluate(async name => {
     const cache = await caches.open(name);
     return Promise.all((await cache.keys()).map(async req => {
@@ -187,9 +198,8 @@ async function reopenB(context, site) {
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
       return [req.url, "sha256-" + btoa(String.fromCharCode(...digest))];
     }));
-  }, site.b.cache);
-  expect(entries.sort()).toEqual(site.b.files.map(path => [site.home + path, site.b.digests[path]]).sort());
-  return page;
+  }, version.cache);
+  expect(entries.sort()).toEqual(version.files.map(path => [site.home + path, version.digests[path]]).sort());
 }
 
 test("V1 联网首次重开就显示 B，关闭所有页面后启用完整 B 并仅清除 A", async ({ page, context, site }) => {
@@ -293,4 +303,26 @@ test("V5 深层地址保留服务端 404，首页 503 和断网时三个首页�
     expect(await page.evaluate(() => navigator.onLine)).toBe(false);
     await show(page, site.a);
   }
+});
+
+test("V8 安装时遇到跳转就不启用新版，即使首页摘要一致，断网重开仍是完整 A", async ({ page, context, site }) => {
+  await installA(page, site);
+  const observer = await observe(context, site);
+  await page.close();
+  site.current = site.b;
+  site.redirectIndex = true;
+  const online = await context.newPage();
+  await online.goto(site.home);
+  await show(online, site.b);
+
+  // 成功或失败都结束等待，让误装 B 直接报出多出来的缓存。
+  await observer.waitForFunction(() => window.attempts.length > 0 && !window.registration.installing &&
+    window.attempts.every(worker => worker.state !== "installing"));
+  expect(site.faultsServed).toBeGreaterThan(0);
+  expect(await observer.evaluate(() => caches.keys())).not.toContain(site.b.cache);
+  await failed(observer, site);
+  await expectCompleteCache(observer, site, site.a);
+  await online.close();
+  await observer.close();
+  await offlineA(context, site);
 });
