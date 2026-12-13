@@ -58,7 +58,7 @@ it("请求模型、工具、参数和测试版标头", async () => {
     model: "claude-opus-5-5", fallbacks: "default", output_config: { effort: "low" },
     stream: true, system, messages: initial(),
   });
-  expect(body.tools).toEqual([{ type: "web_search_20260209", name: "web_search", max_uses: 3 }]);
+  expect(body.tools).toEqual([{ type: "web_search_20250305", name: "web_search", max_uses: 3 }]);
   for (const name of ["thinking", "temperature", "top_p", "top_k", "tool_choice"]) {
     expect(body).not.toHaveProperty(name);
   }
