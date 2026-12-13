@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
 import {
   answerSearch, ask, btn, desktop, fail, field, login, mobile, open, push, reply,
   search, send, speechEvent, startChat,
@@ -122,6 +122,15 @@ for (const [device, settings] of [["mobile", mobile], ["desktop", desktop]] as c
       });
 
       if (device === "mobile") {
+        test.describe("iPhone Safari", () => {
+          test.use({ userAgent: devices["iPhone 13"]!.userAgent });
+          test("截图 23 密钥页安装提示", async ({ page }) => {
+            await open(page, { keyPage: true });
+            await expect(page.getByText("想当 App 用：先点浏览器的“分享”，选“添加到主屏幕”，从主屏幕打开后再填密钥。", { exact: true })).toBeVisible();
+            await shot(page, "23-install-hint");
+          });
+        });
+
         test.describe("横屏", () => {
           test.use({ viewport: { width: 844, height: 360 } });
           test("截图 18 和 22 矮视口对话聚焦和失焦", async ({ page }) => {

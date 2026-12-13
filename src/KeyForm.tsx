@@ -42,11 +42,19 @@ function KeyForm({ onSave, editing = false }: SaveProps & { editing?: boolean })
 }
 
 export function KeyPage({ onSave }: SaveProps) {
+  const { userAgent, maxTouchPoints } = navigator;
+  const isIOS = /iPhone|iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+  const showInstallHint = isIOS && !("standalone" in navigator && navigator.standalone === true)
+    && !window.matchMedia("(display-mode: standalone)").matches;
+
   return (
     <main className="key-page">
       <section className="key-card">
         <h1>韩语学习器</h1>
         <p className="secondary">填入你的 Claude 接口密钥就能开始用。密钥只保存在这台设备的浏览器里，只用来连接 Claude。</p>
+        {showInstallHint && (
+          <p className="install-hint">想当 App 用：先点浏览器的“分享”，选“添加到主屏幕”，从主屏幕打开后再填密钥。</p>
+        )}
         <KeyForm onSave={onSave} />
       </section>
     </main>
