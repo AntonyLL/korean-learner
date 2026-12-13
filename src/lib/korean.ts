@@ -2,7 +2,7 @@ export type TextPart = { kind: "text"; text: string } | { kind: "korean"; text: 
 
 const hangulRanges = "\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F";
 const hangul = new RegExp("[" + hangulRanges + "]");
-const hanzi = /[\u4E00-\u9FFF\u3400-\u4DBF]/;
+const hanzi = /\p{Script=Han}/u;
 
 const startChars = hangulRanges + "A-Za-z0-9";
 const endChars = startChars + ".?!~…";
@@ -31,12 +31,6 @@ export function splitKorean(line: string): TextPart[] {
   return parts;
 }
 
-export function isMostlyKorean(text: string): boolean {
-  let korean = 0;
-  let chinese = 0;
-  for (const char of text) {
-    if (hangul.test(char)) korean++;
-    else if (hanzi.test(char)) chinese++;
-  }
-  return korean > 0 && korean >= chinese;
+export function isKoreanOnly(text: string): boolean {
+  return hangul.test(text) && !hanzi.test(text);
 }

@@ -1,4 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { SYSTEM_PROMPT } from "./prompt";
+
+const model = "claude-opus-5-5";
+const tools: Anthropic.Beta.BetaWebSearchTool20260209[] = [
+  { type: "web_search_20260209", name: "web_search", max_uses: 3 },
+];
+// Claude 要求历史消息之前的 system 和 tools 与当时完全一致，否则整个请求会被拒绝。
+export const REQUEST_SIGNATURE = JSON.stringify({ model, tools, system: SYSTEM_PROMPT });
 
 export type ApiMessage = Anthropic.Beta.BetaMessageParam;
 export type Source = { url: string; title: string };
@@ -74,13 +82,13 @@ export async function runTurn(opts: {
     for (let continuation = 0; ; continuation++) {
       const stream = client.beta.messages.stream(
         {
-          model: "claude-opus-5-5",
+          model,
           max_tokens: 16000,
           betas: ["server-side-fallback-2026-07-01"],
           fallbacks: "default",
           output_config: { effort: "low" },
           system,
-          tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 3 }],
+          tools,
           messages,
         },
         { signal },
