@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { Icon } from "./Icon";
 import { errorMessages, type PendingTurn, type Turn } from "./lib/conversation";
-import { splitKorean } from "./lib/korean";
+import { hasKorean, isKoreanOnly, splitKorean } from "./lib/korean";
 import { parseReply, streamingBody } from "./lib/reply";
 import type { Source } from "./lib/tutor";
 
@@ -15,25 +15,48 @@ function Korean({ text, id, kind, speakingId, onPlay }: Playback & {
   return (
     <button className="korean" lang="ko" data-kind={kind} aria-label={"朗读：" + text}
       aria-pressed={playing} onClick={() => onPlay(text, id)}>
-      {kind === "block" ? <>{icon}<span>{text}</span></> : <>{text}{icon}</>}
+      {kind === "block" ? <>{icon}<span>{text}</span></> : <><span>{text}</span>{icon}</>}
     </button>
   );
 }
 
+const openingMarks = /[“‘（「『【《(]+$/;
+const closingMarks = /^[，。、；：？！…”’）」』】》,.;:?!)]+/;
+
 const Body = memo(function Body({ text, index, speakingId, onPlay }: Playback & {
   text: string; index: number;
 }) {
-  return text.split(/\r?\n/).map((line, row) => {
-    if (!line.trim()) return <div className="paragraph-gap" key={row} />;
-    const parts = splitKorean(line.trim());
-    const whole = parts.length === 1 && parts[0]?.kind === "korean";
-    const hasKorean = parts.some((part) => part.kind === "korean");
+  return text.split(/\r?\n/).map((raw, row) => {
+    const line = raw.trim();
+    if (!line) return <div className="paragraph-gap" key={row} />;
+    if (!hasKorean(line)) return <div key={row}>{line}</div>;
+    if (isKoreanOnly(line)) {
+      return (
+        <div key={row}>
+          <Korean kind="block" text={line} id={`ko-${index}-${row}-0`} speakingId={speakingId} onPlay={onPlay} />
+        </div>
+      );
+    }
+    const parts = splitKorean(line);
     return (
-      <div className={hasKorean && !whole ? "mixed" : undefined} key={row}>
-        {parts.map((part, col) => part.kind === "text" ? part.text : (
-          <Korean key={col} kind={whole ? "block" : "inline"} text={part.text}
-            id={`ko-${index}-${row}-${col}`} speakingId={speakingId} onPlay={onPlay} />
-        ))}
+      <div className="mixed" key={row}>
+        {parts.map((part, col) => {
+          if (part.kind === "text") {
+            // 相邻的标点随按钮排版，仍留在朗读范围外。
+            let plain = part.text;
+            if (col > 0) plain = plain.replace(closingMarks, "");
+            if (col < parts.length - 1) plain = plain.replace(openingMarks, "");
+            return plain;
+          }
+          return (
+            <span className="inline-group" key={col}>
+              {parts[col - 1]?.text.match(openingMarks)?.[0]}
+              <Korean kind="inline" text={part.text} id={`ko-${index}-${row}-${col}`}
+                speakingId={speakingId} onPlay={onPlay} />
+              {parts[col + 1]?.text.match(closingMarks)?.[0]}
+            </span>
+          );
+        })}
       </div>
     );
   });
@@ -80,13 +103,13 @@ function Progress({ searching }: { searching: boolean }) {
 type Props = Playback & {
   index: number;
   reply: Turn["reply"] | PendingTurn["reply"];
-  busy: boolean;
+  isLatest: boolean;
   onRetry: () => void;
   onEditKey: () => void;
   onChat?: () => void;
 };
 
-export function ReplyCard({ index, reply, busy, onRetry, onEditKey, onChat, speakingId, onPlay }: Props) {
+export function ReplyCard({ index, reply, isLatest, onRetry, onEditKey, onChat, speakingId, onPlay }: Props) {
   const [expanded, setExpanded] = useState(false);
 
   if (reply.status === "error") {
@@ -95,9 +118,11 @@ export function ReplyCard({ index, reply, busy, onRetry, onEditKey, onChat, spea
       <div className="error" role="alert">
         <p>{errorMessages[reply.kind]}</p>
         {reply.kind === "bad_request" && <small>{reply.detail}</small>}
-        <button disabled={!edit && busy} onClick={edit ? onEditKey : onRetry}>
-          {edit ? "修改密钥" : "再试一次"}
-        </button>
+        {isLatest && (
+          <button onClick={edit ? onEditKey : onRetry}>
+            {edit ? "修改密钥" : "再试一次"}
+          </button>
+        )}
       </div>
     );
   }
@@ -126,7 +151,7 @@ export function ReplyCard({ index, reply, busy, onRetry, onEditKey, onChat, spea
       {"sources" in reply && reply.sources.length > 0 && <Sources list={reply.sources} />}
       {reply.status === "stopped" && <small>已停止</small>}
       {reply.status === "max_tokens" && <small>回复没写完</small>}
-      {onChat && <button className="primary start-chat" onClick={onChat}>接着用韩语聊</button>}
+      {onChat && <button className="start-chat" onClick={onChat}>接着用韩语聊</button>}
     </div>
   );
 }

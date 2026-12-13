@@ -31,6 +31,10 @@ export function splitKorean(line: string): TextPart[] {
   return parts;
 }
 
+export function hasKorean(text: string): boolean {
+  return hangul.test(text);
+}
+
 export function isKoreanOnly(text: string): boolean {
-  return hangul.test(text) && !hanzi.test(text);
+  return hasKorean(text) && !hanzi.test(text);
 }

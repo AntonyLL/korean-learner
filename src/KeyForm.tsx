@@ -21,6 +21,7 @@ function KeyForm({ onSave, editing = false }: SaveProps & { editing?: boolean })
       <div className="key-field">
         <input
           type={visible ? "text" : "password"}
+          aria-label="Claude 密钥"
           placeholder={editing ? "粘贴新的 Claude 密钥" : "粘贴 Claude 密钥"}
           autoComplete="off" spellCheck={false} autoCapitalize="none"
           aria-invalid={invalid} aria-describedby={invalid ? "key-error" : undefined}
@@ -35,7 +36,7 @@ function KeyForm({ onSave, editing = false }: SaveProps & { editing?: boolean })
       {invalid && (
         <p id="key-error" role="alert">这看起来不像 Claude 密钥，请检查有没有复制完整或带了多余文字。</p>
       )}
-      <button type="submit" className="primary">{editing ? "保存" : "开始使用"}</button>
+      <button type="submit" className="primary" disabled={!key.trim()}>{editing ? "保存" : "开始使用"}</button>
     </form>
   );
 }
@@ -73,21 +74,22 @@ export function KeyDialog({ apiKey, onSave, onClose, onClear }: DialogProps) {
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="key-sheet">
         <div className="sheet-heading">
-          <h2 id="dialog-title">修改 Claude 密钥</h2>
+          <h2 id="dialog-title">{confirm ? "清除这台设备上的密钥？" : "修改 Claude 密钥"}</h2>
           <button aria-label="关闭" onClick={onClose}><Icon name="close" size={20} /></button>
         </div>
-        <p className="secondary">当前已保存：sk-ant-••••{apiKey.slice(-4)}</p>
-        <KeyForm editing onSave={onSave} />
-        {confirm ? (
-          <div className="confirm">
-            <p>清除后需要重新填写密钥才能使用，确定清除吗？</p>
-            <div>
-              <button onClick={() => setConfirm(false)}>取消</button>
+        <div className="key-edit" hidden={confirm}>
+          <p className="secondary">当前已保存：sk-ant-••••{apiKey.slice(-4)}</p>
+          <KeyForm editing onSave={onSave} />
+          <button className="danger clear-key" onClick={() => setConfirm(true)}>清除这台设备上的密钥</button>
+        </div>
+        {confirm && (
+          <>
+            <p>清除后需要重新填写密钥才能使用。</p>
+            <div className="confirm">
+              <button autoFocus onClick={() => setConfirm(false)}>取消</button>
               <button className="danger" onClick={onClear}>确认清除</button>
             </div>
-          </div>
-        ) : (
-          <button className="danger clear-key" onClick={() => setConfirm(true)}>清除这台设备上的密钥</button>
+          </>
         )}
       </section>
     </dialog>

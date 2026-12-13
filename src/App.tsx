@@ -4,7 +4,7 @@ import { Icon } from "./Icon";
 import { KeyDialog, KeyPage } from "./KeyForm";
 import { ReplyCard } from "./ReplyCard";
 import { clearApiKey, loadApiKey, saveApiKey } from "./lib/apiKey";
-import { isKoreanOnly } from "./lib/korean";
+import { isKoreanOnly, splitKorean } from "./lib/korean";
 import { getSpeechState, speakKorean, stopSpeaking, subscribeSpeech } from "./lib/speech";
 import { useConversation } from "./useConversation";
 import "./style.css";
@@ -123,12 +123,19 @@ export default function App() {
         ) : (
           <div className="messages">
             {visible.map(({ question, reply }, index) => {
-              const canChat = !chat && !pending && index === visible.length - 1 &&
+              const isLatest = index === visible.length - 1;
+              const canChat = !chat && !pending && isLatest &&
                 reply.status === "done" && isKoreanOnly(question.text);
               return (
                 <Fragment key={index}>
-                  {!question.opening && <div className="bubble">{question.text}</div>}
-                  <ReplyCard index={index} reply={reply} busy={!!pending}
+                  {!question.opening && (
+                    <div className="bubble">
+                      {splitKorean(question.text).map((part, i) => part.kind === "korean"
+                        ? <span lang="ko" key={i}>{part.text}</span>
+                        : part.text)}
+                    </div>
+                  )}
+                  <ReplyCard index={index} reply={reply} isLatest={isLatest}
                     speakingId={speakingId} onPlay={play}
                     onRetry={() => void send(question, index)}
                     onEditKey={() => setEditing(true)}

@@ -53,6 +53,34 @@ function errorKind(error: unknown): TutorErrorKind {
   return "unknown";
 }
 
+type ContentBlock = Anthropic.Beta.BetaContentBlock;
+
+function isServerToolResult(block: ContentBlock) {
+  return block.type === "web_search_tool_result" || block.type === "web_fetch_tool_result" ||
+    block.type === "advisor_tool_result" || block.type === "code_execution_tool_result" ||
+    block.type === "bash_code_execution_tool_result" || block.type === "text_editor_code_execution_tool_result" ||
+    block.type === "tool_search_tool_result";
+}
+
+/** 最后一次切换模型前，只回传文字、切换标记和成对的服务端工具调用及结果。 */
+export function contentForHistory(content: ContentBlock[]): ContentBlock[] {
+  const lastFallback = content.map((block) => block.type).lastIndexOf("fallback");
+  if (lastFallback <= 0) return content;
+
+  const calls = new Set<string>();
+  const results = new Set<string>();
+  for (const block of content) {
+    if (block.type === "server_tool_use") calls.add(block.id);
+    if (isServerToolResult(block)) results.add(block.tool_use_id);
+  }
+
+  return content.filter((block, index) => {
+    if (index >= lastFallback || block.type === "fallback" || block.type === "text") return true;
+    if (block.type === "server_tool_use") return results.has(block.id);
+    return isServerToolResult(block) && calls.has(block.tool_use_id);
+  });
+}
+
 const maxContinuations = 5;
 
 /** messages 是包含本次用户消息的完整历史，调用方的数组不会被修改。 */
@@ -65,6 +93,7 @@ export async function runTurn(opts: {
 }): Promise<TurnResult> {
   const { apiKey, system, signal, events } = opts;
   let messages = opts.messages;
+  let containerId: Anthropic.Beta.BetaContainer["id"] | undefined;
   const assistant: ApiMessage[] = [];
   let text = "";
   const sources: Source[] = [];
@@ -90,6 +119,7 @@ export async function runTurn(opts: {
           system,
           tools,
           messages,
+          ...(containerId ? { container: containerId } : {}),
         },
         { signal },
       );
@@ -104,7 +134,7 @@ export async function runTurn(opts: {
         events.onText(delta);
       });
 
-      const { content, stop_reason } = await stream.finalMessage();
+      const { content, stop_reason, container } = await stream.finalMessage();
       for (const block of content) {
         if (block.type !== "text") continue;
         text += block.text;
@@ -117,19 +147,22 @@ export async function runTurn(opts: {
 
       if (stop_reason === "refusal") return { assistant: [], text, sources, stop: "refusal" };
 
-      // 保留服务端签名、工具调用和搜索结果等全部内容块。
-      const reply: ApiMessage = { role: "assistant", content };
+      if (stop_reason === "pause_turn" && continuation === maxContinuations) {
+        throw new TutorError("unknown", `续答 ${maxContinuations} 次后仍未完成回复。`);
+      }
+
+      const reply: ApiMessage = { role: "assistant", content: contentForHistory(content) };
       assistant.push(reply);
-      if (stop_reason === "pause_turn" && continuation < maxContinuations) {
+      if (stop_reason === "pause_turn") {
+        containerId = container?.id;
         messages = [...messages, reply];
         continue;
       }
 
-      // 续满五次仍暂停时，按未完成的回复处理。
-      const truncated = stop_reason === "max_tokens" || stop_reason === "pause_turn";
-      return { assistant, text, sources, stop: truncated ? "max_tokens" : "done" };
+      return { assistant, text, sources, stop: stop_reason === "max_tokens" ? "max_tokens" : "done" };
     }
   } catch (error) {
+    if (error instanceof TutorError) throw error;
     const message = error instanceof Error ? error.message : String(error);
     const detail = error instanceof Anthropic.APIError ? error.apiMessage ?? message : message;
     throw new TutorError(errorKind(error), detail);

@@ -5,7 +5,7 @@ export function streamingBody(text: string): string {
 
 export function parseReply(text: string): { body: string; gloss: string | null } {
   const translations: string[] = [];
-  const body = text.replace(/<zh>([\s\S]*?)<\/zh>/g, (_, gloss: string) => {
+  const body = text.replace(/<zh>([\s\S]*?)(?:<\/zh>|$)/g, (_, gloss: string) => {
     translations.push(gloss.trim());
     return "";
   });

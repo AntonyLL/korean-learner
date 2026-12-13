@@ -25,8 +25,9 @@ export function useConversation(apiKey: string | null) {
     });
   }
 
-  async function send(question: Question, index = turns.length) {
+  async function send(input: Question, index = turns.length) {
     if (!apiKey || active.current) return;
+    const question = { ...input, text: input.text.trim() };
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;

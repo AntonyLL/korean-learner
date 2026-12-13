@@ -27,7 +27,7 @@ export const errorMessages: Record<Failure, string> = {
   rate_limit: "刚才发得太快了，请过十几秒再试。",
   network: "网络连不上，没收到回复。请检查网络后重试。",
   server: "Claude 那边暂时出错了，请稍后再试。",
-  bad_request: "Claude 没接受这次请求，常见原因是账户余额不足。",
+  bad_request: "Claude 没接受这次请求。常见原因是账户余额不足；也可以点「新对话」重新开始再试。",
   unknown: "出了点问题，请再试一次。",
 };
 
