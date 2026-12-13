@@ -19,7 +19,7 @@ async function cached(url) {
 }
 
 async function verifiedFile([url, expected]) {
-  const response = await fetch(url, { cache: "reload" });
+  const response = await fetch(url, { cache: "reload", redirect: "error" });
   if (response.status !== 200) throw new Error("无法下载 " + url);
   const bytes = await response.clone().arrayBuffer();
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
