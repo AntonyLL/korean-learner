@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  ask, btn, bubbles, calls, desktop, field, keyName, login, mobile, open, read, startChat,
+  ask, btn, bubbles, calls, desktop, field, keyName, login, mobile, open, radio, read, startChat,
 } from "./app";
 import { key } from "./stream";
 
@@ -41,7 +41,7 @@ test("A1 首次打开仅见密钥页，可显示和隐藏密钥", async ({ page 
   await expect(page.locator("header, footer, textarea, .empty")).toHaveCount(0);
 });
 
-test("密钥页、浮层、问答和对话输入框均有读屏名称并保留占位文字", async ({ page }) => {
+test("密钥页、浮层、实战、答疑和对话输入框均有读屏名称并保留占位文字", async ({ page }) => {
   await open(page, { keyPage: true });
   const secret = page.getByLabel("Claude 密钥", { exact: true });
   await expect(secret).toHaveAccessibleName("Claude 密钥");
@@ -49,6 +49,9 @@ test("密钥页、浮层、问答和对话输入框均有读屏名称并保留�
   await login(page);
   const message = page.getByRole("textbox", { name: "消息", exact: true });
   await expect(message).toHaveAttribute("placeholder", "输入中文或韩语");
+  await radio(page, "答疑").click();
+  await expect(message).toHaveAttribute("placeholder", "问词义、语法，或某句怎么说");
+  await radio(page, "实战").click();
   await btn(page, "密钥").click();
   await expect(secret).toHaveAccessibleName("Claude 密钥");
   await expect(secret).toHaveAttribute("placeholder", replacement);

@@ -43,7 +43,7 @@ async function onlineTurn(page: Page) {
   await activated(page);
   const response = page.waitForResponse(r => r.url().startsWith(api + "/") && r.request().method() === "POST");
   await send(page, "你好");
-  await expect(lastReply(page)).toHaveText("안녕하세요.");
+  await expect(lastReply(page).locator(".korean")).toHaveText("안녕하세요.");
   return response;
 }
 
@@ -56,7 +56,7 @@ test("P4 断网刷新后仍能打开并保留整轮问答，再发消息显示�
   expect(response?.fromServiceWorker()).toBe(true);
   expect(await page.evaluate(() => navigator.onLine)).toBe(false);
   await expect(bubbles(page)).toHaveText(["你好"]);
-  await expect(lastReply(page)).toHaveText("안녕하세요.");
+  await expect(lastReply(page).locator(".korean")).toHaveText("안녕하세요.");
   await send(page, "明天见");
   await expect(page.getByRole("alert").getByText("网络连不上，没收到回复。请检查网络后重试。", { exact: true })).toBeVisible();
 });

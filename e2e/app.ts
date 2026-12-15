@@ -13,9 +13,14 @@ export const desktop = {
 };
 export const keyName = "korean-learner.apiKey";
 export const historyName = "korean-learner.conversation";
-export const qa = (text: string) => ({ role: "user", content: "[模式:问答]\n" + text });
+export const practice = (text: string) => ({ role: "user", content: "[模式:实战]\n" + text });
 export const chat = (text: string) => ({ role: "user", content: "[模式:对话]\n" + text });
+export const askMsg = (text: string) => ({ role: "user", content: "[模式:答疑]\n" + text });
+export const explainPrefix = "讲一下这句的用法：";
 export const btn = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
+export const modeBar = (p: Page) => p.locator(".mode-bar");
+export const modeGroup = (p: Page) => p.getByRole("radiogroup", { name: "使用方式", exact: true });
+export const radio = (p: Page, name: string) => modeGroup(p).getByRole("radio", { name, exact: true });
 export const field = (p: Page) => p.locator("textarea");
 export const bubbles = (p: Page) => p.locator(".bubble");
 export const lastReply = (p: Page) => p.locator(".reply").last();

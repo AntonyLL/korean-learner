@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  answerSearch, ask, btn, bubbles, calls, fail, lastReply, messages, open, push, qa, reply,
+  answerSearch, ask, btn, bubbles, calls, fail, lastReply, messages, open, practice, push, reply,
   search, send, speechEvent, speechLog,
 } from "./app";
 import { citations, delta, detail, finish, searchEnd, start, textEnd, textStart } from "./stream";
@@ -132,7 +132,7 @@ test("C8 拒答仅显示指定文案，不留按钮和请求历史", async ({ pa
   await expect(lastReply(page)).toHaveText("这句没能回答，换个说法再试试。");
   await expect(lastReply(page).getByRole("button")).toHaveCount(0);
   await ask(page, "再见", "안녕히 가세요.");
-  expect(await messages(page)).toEqual([qa("再见")]);
+  expect(await messages(page)).toEqual([practice("再见")]);
 });
 
 const errors = [
@@ -154,7 +154,7 @@ for (const [status, text] of errors) {
     if (status === 400) await expect(alert.getByText(detail, { exact: true })).toBeVisible();
     await expect(bubbles(page)).toHaveText([question]);
     const before = await calls(page);
-    expect(before[0]?.messages).toEqual([qa(question)]);
+    expect(before[0]?.messages).toEqual([practice(question)]);
     await expect(alert.getByRole("button")).toHaveCount(1);
     await fail(page);
     if (status === 401 || status === 403) {
@@ -162,7 +162,7 @@ for (const [status, text] of errors) {
       await expect(page.getByRole("dialog")).toBeVisible();
       await btn(page, "关闭").click();
       await ask(page, "晚安", "잘 자요.");
-      expect(await messages(page)).toEqual([qa("晚安")]);
+      expect(await messages(page)).toEqual([practice("晚安")]);
     } else {
       await alert.getByRole("button", { name: "再试一次" }).click();
       await expect(alert).toBeHidden();
@@ -172,7 +172,7 @@ for (const [status, text] of errors) {
       expect(await calls(page)).toHaveLength(before.length + 1);
       expect(await messages(page)).toEqual(before[0]!.messages);
       await expect(bubbles(page)).toHaveText([question]);
-      await expect(lastReply(page)).toHaveText("내일 봐요.");
+      await expect(lastReply(page).locator(".korean")).toHaveText("내일 봐요.");
       await expect(alert).toBeHidden();
     }
   });
@@ -198,29 +198,53 @@ for (const unsupported of [true, false]) {
   });
 }
 
-test("C11 发送后滚到底，长回复贴底跟随，上翻后保持位置", async ({ page }) => {
+test("C11 短回复贴底，长回复气泡到顶后不再下滚，上翻后保持位置", async ({ page }) => {
   await open(page);
   const main = page.getByRole("main");
   const gap = () => main.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
   const top = () => main.evaluate(el => el.scrollTop);
+  const maxScroll = () => main.evaluate(el => el.scrollHeight - el.clientHeight);
+  const bubbleTop = () => page.evaluate(() => {
+    const area = document.querySelector("main")!;
+    const bubble = Array.from(area.querySelectorAll(".bubble")).at(-1)!;
+    return bubble.getBoundingClientRect().top - area.getBoundingClientRect().top;
+  });
   const long = "我们可以一起练习这句韩语。\n".repeat(50);
+
+  // 先积累超出视口高度的历史记录
   await ask(page, "怎么练习？", long);
+  await main.evaluate(el => { el.scrollTop = 0; });
+  await expect.poll(gap).toBeGreaterThan(100);
+
+  // 短回复贴底
+  await send(page, "你好");
+  await expect(page.getByText("正在想…")).toBeVisible();
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await push(page, start, textStart(), delta("안녕"), delta("하세요."), ...textEnd(), ...finish());
+  await expect(btn(page, "发送")).toBeVisible();
+  await expect.poll(top).toBeGreaterThan(0);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  // 长回复：先滚回顶部，发送后滚到底，长回复气泡到顶后滚动位置不再变化
   await main.evaluate(el => { el.scrollTop = 0; });
   await expect.poll(gap).toBeGreaterThan(100);
   await send(page, "再说说");
   await expect(page.getByText("正在想…")).toBeVisible();
   await expect.poll(gap).toBeLessThanOrEqual(1);
-  const initial = await top();
   await push(page, start, textStart(), delta(long));
-  await expect.poll(top).toBeGreaterThan(initial + 500);
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-  const next = await top();
+  await expect.poll(async () => Math.abs((await bubbleTop()) - 16)).toBeLessThanOrEqual(2);
+  await expect.poll(gap).toBeGreaterThan(100);
+  const anchored = await top();
+  const prevMax = await maxScroll();
   await push(page, delta(long));
-  await expect.poll(top).toBeGreaterThan(next + 500);
-  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await expect.poll(maxScroll).toBeGreaterThan(prevMax + 500);
+  expect(Math.abs((await top()) - anchored)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await bubbleTop()) - 16)).toBeLessThanOrEqual(2);
+
+  // 上翻后保持位置，后续推送和生成结束都不拉回
   await main.hover();
-  await page.mouse.wheel(0, -500);
-  await expect.poll(gap).toBeGreaterThan(300);
+  await page.mouse.wheel(0, -400);
+  await expect.poll(top).toBeLessThan(anchored - 100);
   const position = await top();
   const prevGap = await gap();
   await push(page, delta(long + "最后一段"));
@@ -228,22 +252,24 @@ test("C11 发送后滚到底，长回复贴底跟随，上翻后保持位置", a
   await expect.poll(gap).toBeGreaterThan(prevGap + 500);
   expect(await top()).toBe(position);
   await push(page, ...textEnd(), ...finish());
+  await expect(btn(page, "发送")).toBeVisible();
   expect(await top()).toBe(position);
 });
 
 test("C3 独占一行的时间、全角标点随整句朗读，含汉字时只读韩文", async ({ page }) => {
   await open(page);
-  const lines = ["오후 3:30에 만나요.", "안녕하세요！"];
+  const lines = ["오후 3:30에 만나요.", "안녕하세요！"] as const;
   await ask(page, "举例", [...lines, "打招呼用 안녕。"].join("\n"));
-  await expect(lastReply(page).locator('button[data-kind="block"]')).toHaveText(lines);
-  for (const text of lines) {
+  await expect(lastReply(page).locator('button[data-kind="block"]')).toHaveText([lines[0]]);
+  await expect(lastReply(page).locator('button[data-kind="example"]')).toHaveText([lines[1]]);
+  for (const [text, kind] of [[lines[0], "block"], [lines[1], "example"]] as const) {
     const button = btn(page, "朗读：" + text);
-    await expect(button).toHaveAttribute("data-kind", "block");
+    await expect(button).toHaveAttribute("data-kind", kind);
     await expect(button).toHaveAttribute("aria-label", "朗读：" + text);
     await button.click();
     await speechEvent(page, "end");
   }
-  expect((await speechLog(page)).calls).toEqual(lines);
+  expect((await speechLog(page)).calls).toEqual([...lines]);
   await expect(btn(page, "朗读：안녕")).toHaveAttribute("data-kind", "inline");
 });
 
@@ -258,7 +284,7 @@ test("C9 仅最新错误条可操作，发出成功消息后旧错误保留文�
   await expect(first.getByRole("button", { name: "再试一次" })).toBeVisible();
   await fail(page);
   await ask(page, "晚安", "잘 자요.");
-  await expect(lastReply(page)).toHaveText("잘 자요.");
+  await expect(lastReply(page).locator(".korean")).toHaveText("잘 자요.");
   await expect(first).toHaveText(message);
   await expect(first.locator("button")).toHaveCount(0);
   await fail(page, 401);

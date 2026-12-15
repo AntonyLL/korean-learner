@@ -8,7 +8,7 @@ import {
 
 const fetchMock = vi.fn<typeof fetch>();
 const system = "测试系统提示";
-const initial = (): ApiMessage[] => [{ role: "user", content: "[模式:问答]\n你好" }];
+const initial = (): ApiMessage[] => [{ role: "user", content: "[模式:实战]\n你好" }];
 const events = { onText: vi.fn(), onSearching: vi.fn() };
 function request(index: number) {
   const [url, init] = fetchMock.mock.calls[index]!;
@@ -126,7 +126,7 @@ it("连续 pause_turn 使用最近响应的容器标识，下一轮首个请求�
   expect(request(2).body.container).toBe("c_B");
 
   respond(textEvents("丁"));
-  await turn([...initial(), ...result.assistant, { role: "user", content: "[模式:问答]\n再见" }]);
+  await turn([...initial(), ...result.assistant, { role: "user", content: "[模式:实战]\n再见" }]);
   expect(fetchMock).toHaveBeenCalledTimes(4);
   expect(request(3).body).not.toHaveProperty("container");
 });

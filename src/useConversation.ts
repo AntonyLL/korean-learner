@@ -10,7 +10,7 @@ export function useConversation(apiKey: string | null) {
   const [conversation, setConversation] = useState(loadConversation);
   const [pending, setPending] = useState<PendingTurn | null>(null);
   const active = useRef<AbortController | null>(null);
-  const { turns, mode, history } = conversation;
+  const { turns, asking, chatting, history } = conversation;
 
   useEffect(() => saveConversation(conversation), [conversation]);
   useEffect(() => () => active.current?.abort(), []);
@@ -27,6 +27,9 @@ export function useConversation(apiKey: string | null) {
 
   async function send(input: Question, index = turns.length) {
     if (!apiKey || active.current) return;
+    if (input.mode === "chat" && input.hidden) {
+      setConversation(previous => ({ ...previous, asking: false, chatting: true }));
+    }
     const question = { ...input, text: input.text.trim() };
     const controller = new AbortController();
     active.current = controller;
@@ -88,19 +91,22 @@ export function useConversation(apiKey: string | null) {
     active.current?.abort();
     active.current = null;
     setPending(null);
-    setConversation(emptyConversation);
+    setConversation(previous => ({ ...emptyConversation, asking: previous.asking }));
+  }
+
+  function setAsking(asking: boolean) {
+    setConversation(previous => ({ ...previous, asking }));
   }
 
   function startChat() {
-    setConversation((previous) => ({ ...previous, mode: "chat" }));
-    void send({ mode: "chat", text: CHAT_START_TEXT, opening: true });
+    void send({ mode: "chat", text: CHAT_START_TEXT, hidden: true });
   }
 
   function exitChat() {
-    setConversation((previous) => ({ ...previous, mode: "qa" }));
+    setConversation(previous => ({ ...previous, chatting: false }));
   }
 
   const visible: (Turn | PendingTurn)[] = turns.slice();
   if (pending) visible[pending.index] = pending;
-  return { mode, visible, pending, send, stop, reset, startChat, exitChat };
+  return { asking, chatting, setAsking, visible, pending, send, stop, reset, startChat, exitChat };
 }

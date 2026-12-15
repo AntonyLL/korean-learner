@@ -16,7 +16,9 @@
   --accent: #2563eb;
   --chat: #ecfdf5;
   --chat-line: #a7f3d0;
+  --chat-slot: #d1fae5;
   --chat-text: #065f46;
+  --chat-dot: #10b981;
   --error: #fef2f2;
   --error-line: #fecaca;
   --error-text: #991b1b;
@@ -52,6 +54,7 @@
     --chat: #0f2922;
     --chat-line: #1d5a47;
     --chat-text: #6ee7b7;
+    --chat-dot: var(--chat-text);
     --error: #2d1619;
     --error-line: #6e252b;
     --error-text: #fca5a5;
@@ -112,7 +115,7 @@ svg { flex: none; }
 }
 header, footer { flex: none; background: var(--panel); }
 header { padding-top: var(--safe-top); }
-.topbar, .messages, .composer-area, .chat-status-inner {
+.topbar, .messages, .composer-area, .mode-bar-inner, .speech-alert-area {
   width: 100%;
   max-width: 640px;
   margin-inline: auto;
@@ -148,6 +151,8 @@ header { padding-top: var(--safe-top); }
   overscroll-behavior: contain;
   overflow-anchor: none;
 }
+/* 末尾标记占用已有留白，不增加滚动距离。 */
+.conversation-end { height: 1px; margin-top: -1px; }
 .empty {
   height: 84%;
   min-height: 124px;
@@ -167,6 +172,16 @@ header { padding-top: var(--safe-top); }
   padding-block: 16px;
   overflow-wrap: anywhere;
 }
+.conversation.has-more .messages::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  height: 24px;
+  /* 抵消渐变自身高度和列表间距，保持原有滚动范围。 */
+  margin-block: -24px -16px;
+  background: linear-gradient(transparent, var(--page) 23px);
+  pointer-events: none;
+}
 .bubble {
   align-self: flex-end;
   max-width: 85%;
@@ -185,16 +200,22 @@ header { padding-top: var(--safe-top); }
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
-.paragraph-gap { height: 0; }
-.mixed { line-height: 2.4; }
+.paragraph-gap { height: 6px; }
+.korean[data-kind="example"] + .reply-text { margin-top: -2px; }
+.reply-text.heading { display: flex; }
+.paragraph-gap + .reply-text.heading { margin-top: 6px; }
+.heading > .korean { position: relative; min-height: 30px; }
+/* 连同按钮的 1px 边框，上下各向外扩展 5px，点按高度至少 40px。 */
+.heading > .korean::after { content: ""; position: absolute; inset: -6px -1px; }
+.reply-text.entry { padding-inline-start: 12px; text-indent: -12px; }
 .inline-group {
   display: inline-flex;
   align-items: baseline;
+  text-indent: 0;
   max-width: 100%;
   padding-block: 4px;
-  line-height: 1.6;
   white-space: nowrap;
 }
 [lang="ko"] {
@@ -210,16 +231,26 @@ header { padding-top: var(--safe-top); }
   text-align: left;
   white-space: pre-wrap;
 }
-.korean[data-kind="block"] {
+.korean[data-kind="block"], .korean[data-kind="example"] {
   display: flex;
   width: 100%;
   justify-content: flex-start;
+}
+.korean[data-kind="block"] {
   gap: 10px;
   font-size: 22px;
   line-height: 1.55;
   padding: 14px;
   min-height: 52px;
   border-radius: 12px;
+}
+.korean[data-kind="example"] {
+  gap: 8px;
+  font-size: 17px;
+  line-height: 1.45;
+  padding: 10px 12px;
+  min-height: 44px;
+  border-radius: 10px;
 }
 .korean span { min-width: 0; }
 .korean[data-kind="inline"] {
@@ -255,6 +286,16 @@ header { padding-top: var(--safe-top); }
   border: 1px solid currentColor;
   border-radius: 12px;
 }
+.explain {
+  align-self: flex-start;
+  min-height: 38px;
+  padding-inline: 8px;
+  margin-left: -8px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+.explain:enabled:active { background: var(--korean); }
 .toggle { color: var(--secondary); font-size: 13px; min-height: 36px; }
 .toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .sources a {
@@ -291,11 +332,30 @@ header { padding-top: var(--safe-top); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-footer { padding-bottom: var(--safe-bottom); }
-footer:not(:has(.chat-status)) { border-top: 1px solid var(--line); }
-.composer-area, .chat-status-inner { padding-inline: 12px; }
+footer {
+  --footer-line: var(--line);
+  padding-bottom: var(--safe-bottom);
+}
+footer:has(.mode-bar[data-mode="ask"]) {
+  --footer-line: var(--korean-border);
+  background: var(--korean);
+}
+footer:has(.mode-bar[data-mode="chat"]) {
+  --footer-line: var(--chat-line);
+  background: var(--chat);
+}
+footer:has(.mode-bar:not([data-mode="practice"])) {
+  --input-line: color-mix(in srgb, var(--secondary) 70%, var(--line));
+  .input-shell { background: var(--panel); }
+  .send { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent); }
+  .speech-alert { border-color: color-mix(in srgb, var(--notice-text) 35%, var(--notice-line)); }
+}
+footer:has(.speech-alert) { border-top: 1px solid var(--footer-line); }
+.speech-alert-area, .mode-bar, .composer-area { background: inherit; }
+.composer-area, .mode-bar-inner, .speech-alert-area { padding-inline: 12px; }
+.speech-alert-area { padding-block: 8px; }
+.speech-alert-area + .mode-bar { border-top: 0; }
 .composer-area { padding-block: 10px; }
-.composer-area:has(.speech-alert) { padding-top: 8px; }
 .composer {
   display: flex;
   align-items: flex-end;
@@ -307,7 +367,7 @@ footer:not(:has(.chat-status)) { border-top: 1px solid var(--line); }
   display: flex;
   align-items: center;
   padding: 10px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--input-line, var(--line));
   border-radius: 18px;
   cursor: text;
 }
@@ -328,21 +388,84 @@ footer:not(:has(.chat-status)) { border-top: 1px solid var(--line); }
   line-height: 1.45;
 }
 .send { flex: none; width: 44px; height: 44px; border-radius: 50%; }
-.chat-status {
-  font-size: 14px;
-  border-block: 1px solid var(--chat-line);
-  background: var(--chat);
-  color: var(--chat-text);
+.mode-bar {
+  --slot: var(--page);
+  --selected: var(--panel);
+  --selected-text: var(--korean-text);
+  height: 42px;
+  border-top: 1px solid var(--footer-line);
 }
-.chat-status-inner {
+.mode-bar[data-mode="ask"] {
+  --slot: var(--playing);
+  --selected-text: var(--accent);
+}
+.mode-bar[data-mode="chat"] {
+  --slot: var(--chat-slot);
+  --selected-text: var(--chat-text);
+}
+.mode-bar-inner {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 42px;
+  height: 100%;
 }
-.chat-status button {
-  min-height: 44px;
+.mode-switch {
+  display: flex;
+  align-items: center;
+  width: 128px;
+  height: 32px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--slot);
+  font-size: 14px;
 }
+.mode-switch:has(.chat-dot) { width: 136px; }
+.mode-switch button {
+  flex: 1;
+  height: 40px;
+  font-weight: 500;
+  color: var(--secondary);
+}
+.mode-switch button:enabled:active { background: transparent; }
+.mode-switch span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 26px;
+  border-radius: 7px;
+}
+.mode-switch [aria-checked="true"] {
+  font-weight: 600;
+  color: var(--selected-text);
+}
+.mode-switch [aria-checked="true"] span { background: var(--selected); }
+@media (prefers-color-scheme: dark) {
+  .mode-switch { background: rgb(0 0 0 / 28%); }
+  .mode-bar[data-mode="practice"] { --selected: #2e3642; }
+  .mode-bar[data-mode="ask"] { --selected: #2b4162; --selected-text: #93c5fd; }
+  .mode-bar[data-mode="chat"] { --selected: #1e3a31; }
+  .mode-switch [aria-checked="true"] span { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%); }
+}
+.chat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chat-dot);
+}
+.chat-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--chat-text);
+  white-space: nowrap;
+}
+@media (width < 360px) {
+  .chat-status > span { display: none; }
+}
+.chat-status button { min-height: 40px; }
 .chat-status button span {
   border: 1px solid currentColor;
   border-radius: 8px;
@@ -367,7 +490,6 @@ footer:not(:has(.chat-status)) { border-top: 1px solid var(--line); }
   color: var(--notice-text);
 }
 .speech-alert {
-  margin-bottom: 8px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -440,7 +562,7 @@ dialog::backdrop { background: var(--overlay); }
 }
 @media (min-width: 640px) {
   :root { --gutter: 24px; }
-  .composer-area, .chat-status-inner { padding-inline: var(--gutter); }
+  .composer-area, .mode-bar-inner, .speech-alert-area { padding-inline: var(--gutter); }
   dialog {
     inset: var(--view-top) 0 calc(100% - var(--view-height) - var(--view-top));
     margin: auto;

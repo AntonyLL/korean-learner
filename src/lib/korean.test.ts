@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { hasKorean, isKoreanOnly, splitKorean } from "./korean";
+import { hasHanzi, hasKorean, isKoreanOnly, splitKorean } from "./korean";
 
 const whole = [
   "배가 고파서 삶은 계란 두 개 먹고 싶어요.", "계란 2개 주세요", "3시 30분에 만나요",
@@ -40,4 +40,10 @@ it.each([
   ["오후 3:30에 만나요.", true], ["笑声 ㅋㅋㅋ", true], ["下午 3:30 OK!", false], ["", false],
 ] as const)("hasKorean(%j) → %s", (text, result) => {
   expect(hasKorean(text)).toBe(result);
+});
+
+it.each([
+  ["你好", true], ["배고파요 这句对吗", true], ["배고파요.", false], ["OK 123", false], ["", false],
+] as const)("hasHanzi(%j) → %s", (text, result) => {
+  expect(hasHanzi(text)).toBe(result);
 });

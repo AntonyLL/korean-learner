@@ -1,8 +1,8 @@
-import { CHAT_START_TEXT, MODE_CHAT, MODE_QA } from "./prompt";
+import { CHAT_START_TEXT, EXPLAIN_PREFIX, MODE_ASK, MODE_CHAT, MODE_PRACTICE } from "./prompt";
 import { REQUEST_SIGNATURE, type ApiMessage, type Source, type TutorErrorKind } from "./tutor";
 
-export type Mode = "qa" | "chat";
-export type Question = { mode: Mode; text: string; opening: boolean };
+export type Mode = "practice" | "chat" | "ask";
+export type Question = { mode: Mode; text: string; hidden: boolean };
 export type Failure = Exclude<TutorErrorKind, "aborted">;
 export type Reply =
   | { status: "done" | "max_tokens"; text: string; sources: Source[] }
@@ -16,10 +16,10 @@ export type PendingTurn = {
   reply: { status: "pending"; text: string; searching: boolean };
   index: number;
 };
-export type Conversation = { mode: Mode; turns: Turn[]; history: ApiMessage[] };
+export type Conversation = { asking: boolean; chatting: boolean; turns: Turn[]; history: ApiMessage[] };
 
 const storageKey = "korean-learner.conversation";
-export const emptyConversation: Conversation = { mode: "qa", turns: [], history: [] };
+export const emptyConversation: Conversation = { asking: false, chatting: false, turns: [], history: [] };
 
 export const errorMessages: Record<Failure, string> = {
   auth: "密钥没通过验证，可能是填错了或已失效。",
@@ -36,15 +36,18 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function isMode(value: unknown): value is Mode {
-  return value === "qa" || value === "chat";
+  return value === "practice" || value === "chat" || value === "ask";
 }
 
 function isTurn(value: unknown): value is Turn {
   if (!record(value)) return false;
   const { question, reply } = value;
   if (!record(question) || !isMode(question.mode) || typeof question.text !== "string" ||
-      !question.text.trim() || typeof question.opening !== "boolean" || !record(reply)) return false;
-  if (question.opening && (question.mode !== "chat" || question.text !== CHAT_START_TEXT)) return false;
+      !question.text.trim() || typeof question.hidden !== "boolean" || !record(reply)) return false;
+  if (question.hidden &&
+      !(question.mode === "chat" && question.text === CHAT_START_TEXT) &&
+      !(question.mode === "ask" && question.text.startsWith(EXPLAIN_PREFIX) &&
+        question.text.slice(EXPLAIN_PREFIX.length).trim().length > 0)) return false;
 
   switch (reply.status) {
     case "done":
@@ -72,7 +75,7 @@ function isHistory(value: unknown, completed: number): value is ApiMessage[] {
     const { role, content } = message;
     if (role === "user") {
       if (awaitingReply || typeof content !== "string" ||
-          !(content.startsWith(MODE_QA + "\n") || content.startsWith(MODE_CHAT + "\n"))) return false;
+          ![MODE_PRACTICE, MODE_CHAT, MODE_ASK].some(marker => content.startsWith(marker + "\n"))) return false;
       questions++;
       awaitingReply = true;
     } else if (role === "assistant" && questions) {
@@ -92,13 +95,14 @@ function isHistory(value: unknown, completed: number): value is ApiMessage[] {
 export function loadConversation(): Conversation {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-    if (record(saved) && saved.signature === REQUEST_SIGNATURE && isMode(saved.mode) &&
+    if (record(saved) && saved.signature === REQUEST_SIGNATURE &&
+        typeof saved.asking === "boolean" && typeof saved.chatting === "boolean" &&
         Array.isArray(saved.turns) && saved.turns.every(isTurn)) {
       const completed = saved.turns.filter(({ reply }) =>
         reply.status === "done" || reply.status === "max_tokens",
       ).length;
       if (isHistory(saved.history, completed)) {
-        return { mode: saved.mode, turns: saved.turns, history: saved.history };
+        return { asking: saved.asking, chatting: saved.chatting, turns: saved.turns, history: saved.history };
       }
     }
   } catch {

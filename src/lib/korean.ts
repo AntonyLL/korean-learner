@@ -35,6 +35,10 @@ export function hasKorean(text: string): boolean {
   return hangul.test(text);
 }
 
+export function hasHanzi(text: string): boolean {
+  return hanzi.test(text);
+}
+
 export function isKoreanOnly(text: string): boolean {
-  return hasKorean(text) && !hanzi.test(text);
+  return hasKorean(text) && !hasHanzi(text);
 }
